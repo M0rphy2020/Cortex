@@ -39,6 +39,19 @@ class ChatStorageService {
 
   static bool isFluxMode = false;
 
+  /// Owner UID for conversation rows and recall queries. Auth metadata must
+  /// never be the reason a conversation fails to persist: when the auth app
+  /// is unavailable (uninitialized in tests, transient plugin failure), the
+  /// row is written with a null owner instead of being lost, and recall
+  /// falls back to its documented no-owner behavior (no past turns).
+  static String? _currentOwnerUid() {
+    try {
+      return FirebaseAuth.instance.currentUser?.uid;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<String?> saveConversation(
     String id,
     String title,
@@ -64,7 +77,7 @@ class ChatStorageService {
         final uniqueTitle = await _uniqueConversationTitle(txn, title, id);
         await txn.insert('conversations', {
           'id': id,
-          'ownerUid': FirebaseAuth.instance.currentUser?.uid,
+          'ownerUid': _currentOwnerUid(),
           'title': uniqueTitle,
           'modelId': modelId,
           'modelTitle': modelTitle ?? '',
@@ -116,7 +129,7 @@ class ChatStorageService {
     required String currentConversationId,
     int limit = 2,
   }) async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
+    final uid = _currentOwnerUid();
     final tokenizer = RagTokenizer();
     final terms = tokenizer.tokenize(query).toSet().take(8).toList();
     if (uid == null || terms.isEmpty || limit <= 0) return const [];
